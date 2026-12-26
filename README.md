@@ -5,7 +5,7 @@
 
 <center>
 
-![logo](https://github.com/fortalbrz/gardenino/blob/main/img/logo.png?raw=true)
+![logo](https://github.com/fortalbrz/gardenino/blob/main/img/logo_animated.gif?raw=true)
 
 </center>
 
@@ -889,5 +889,14 @@ ctest --test-dir build --output-on-failure
 Use `ctest` instead of running the executables: it starts each test on a freshly "powered" board.
 
 <hr>
+
+## Author
+
+- **[Jorge Albuquerque](mailto:quantamentalguy@gmail.com)**, Ph.D. [[LinkedIn](https://www.linkedin.com/in/jorgealbuquerque)] [[X](https://x.com/quantamentalguy)]
+- GitHub: [fortalbrz/apexmusicmachine](https://github.com/fortalbrz/apexmusicmachine)
+
+## LICENSE
+
+[`MIT`](LICENSE)
 
 *[Jorge Albuquerque](https://linkedin.com/in/jorgealbuquerque) (2024)*
