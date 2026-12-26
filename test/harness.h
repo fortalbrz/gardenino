@@ -3,6 +3,12 @@
 
 #include <gtest/gtest.h>
 
+// the sketch has no credentials: these ones are only for the simulated network
+#define WIFI_SSID "test network"
+#define WIFI_PASSWORD "test wifi password"
+#define MQTT_USERNAME "test user"
+#define MQTT_PASSWORD "test mqtt password"
+
 #include "../gardenino/gardenino.ino"
 
 const uint32_t SECOND = 1000;

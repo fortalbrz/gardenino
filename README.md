@@ -5,7 +5,7 @@
 
 <center>
 
-![logo](https://github.com/fortalbrz/gardenino/blob/main/img/logo.png?raw=true)
+![logo](https://github.com/fortalbrz/gardenino/blob/main/img/logo_animated.gif?raw=true)
 
 </center>
 
@@ -188,19 +188,49 @@ with relay #8, which is then disabled: leave *In 8* disconnected.
 
 ## Configuration
 
-The options are macros at the top of [gardenino.ino](gardenino/gardenino.ino). At least the Wi-fi and MQTT broker
-values must be changed.
+### Credentials
 
-**Required**
+There are no passwords in the code. The Wi-fi and MQTT credentials go in a file named *secrets.h*, which is ignored
+by git:
+
+1. in the *gardenino* folder, copy [secrets.example.h](gardenino/secrets.example.h) to *secrets.h*
+2. fill in the copy:
+
+```cpp
+// gardenino/secrets.h
+#define WIFI_SSID "your-wifi-name"
+#define WIFI_PASSWORD "your-wifi-password"
+#define MQTT_BROKER_ADDRESS "192.168.68.10"
+#define MQTT_USERNAME "your-mqtt-user"
+#define MQTT_PASSWORD "your-mqtt-password"
+```
+
+Without the Wi-fi credentials the build stops with the message *"Wi-fi credentials not found: copy secrets.example.h to
+secrets.h"*. Only the [wiring test](#testing-the-wiring) can be built without them.
+
+> :warning: *secrets.h* keeps the passwords out of the repository, but they are still stored in the flashed board, and in
+> the compiled *.bin* files: do not share those.
+
+### Options
+
+The options are macros at the top of [gardenino.ino](gardenino/gardenino.ino). Change them there or, better, define them
+in *secrets.h*, which takes precedence and is not affected by updates of the code. For example:
+
+```cpp
+// gardenino/secrets.h: water for up to 10 minutes
+#define WATERING_WATCHDOG_INTERVAL 600000
+```
+
+**Network**
 
 | macro | default | description |
 |---|---|---|
-| `WIFI_SSID` | | Wi-fi network name (2.4 GHz) |
-| `WIFI_PASSWORD` | | Wi-fi password |
+| `WIFI_SSID` | none (required) | Wi-fi network name (2.4 GHz) |
+| `WIFI_PASSWORD` | none (required) | Wi-fi password (`""` for an open network) |
 | `MQTT_BROKER_ADDRESS` | `"192.168.68.10"` | MQTT broker address |
 | `MQTT_BROKER_PORT` | `1883` | MQTT broker port |
-| `MQTT_USERNAME` | | MQTT broker username (`nullptr` for anonymous access) |
-| `MQTT_PASSWORD` | | MQTT broker password (`nullptr` for anonymous access) |
+| `MQTT_USERNAME` | `nullptr` | MQTT broker username (`nullptr` for anonymous access) |
+| `MQTT_PASSWORD` | `nullptr` | MQTT broker password (`nullptr` for anonymous access) |
 
 **Features**
 
@@ -243,29 +273,12 @@ feature is disabled by these macros.
 | `WIRING_TEST_MODE` | `false` | runs the [wiring test](#testing-the-wiring) instead of the normal operation |
 | `SERIAL_BAUDRATE` | `115200` | serial monitor baud rate |
 
-### Keeping credentials out of git
-
-Instead of editing the sketch, you can create a file named *secrets.h* in the *gardenino* folder. It is ignored by git,
-and can override any of the macros above:
-
-```cpp
-// gardenino/secrets.h
-#define WIFI_SSID "my network"
-#define WIFI_PASSWORD "my wifi password"
-#define MQTT_BROKER_ADDRESS "192.168.0.10"
-#define MQTT_USERNAME "gardenino"
-#define MQTT_PASSWORD "my mqtt password"
-
-// water for up to 10 minutes
-#define WATERING_WATCHDOG_INTERVAL 600000
-```
-
 ### More than one gardenino
 
 Each device on the same broker needs its own identifier **and** its own topics:
 
 ```cpp
-// gardenino/secrets.h of the backyard device
+// add to the gardenino/secrets.h of the backyard device
 #define MQTT_DEVICE_ID "gardenino_backyard"
 #define MQTT_COMMAND_TOPIC "gardenino/backyard/cmd"
 #define MQTT_STATUS_TOPIC "gardenino/backyard/state"
@@ -290,12 +303,14 @@ The NodeMCU module should be programmed with the [Arduino IDE](https://www.ardui
   - search for "**ESP8266**" and install the ESP8266 Community package ("**esp8266**" by *ESP8266 Community*)
   - go to Tools > Manage Libraries, search for "**PubSubClient**" and install the library by *Nick O'Leary*
   - select board "**NodeMCU 1.0 (ESP-12E Module)**" and the connected COM port (check it at Windows "device manager")
-  - open *gardenino/gardenino.ino* and set the [configuration](#configuration)
+  - create *gardenino/secrets.h* with your [credentials](#credentials)
+  - open *gardenino/gardenino.ino* and review the [options](#options)
   - select Sketch > Upload
 
 ### Command line
 
-Using [arduino-cli](https://arduino.github.io/arduino-cli/) (replace `COM3` with your port):
+Using [arduino-cli](https://arduino.github.io/arduino-cli/) (replace `COM3` with your port), after creating
+*gardenino/secrets.h* with your [credentials](#credentials):
 
 ```sh
 arduino-cli config init
@@ -715,7 +730,7 @@ With the [mosquitto clients](https://mosquitto.org/download/):
 
 ```sh
 # broker address and credentials, used by all the examples
-MQTT="-h 192.168.68.10 -u mqtt-user -P mqtt-password"
+MQTT="-h 192.168.68.10 -u your-mqtt-user -P your-mqtt-password"
 
 # follow everything the device publishes and receives
 mosquitto_sub $MQTT -v -t "gardenino/#"
@@ -849,6 +864,7 @@ received and the states published.
 
 | symptom | what to check |
 |---|---|
+| the build stops with *"Wi-fi credentials not found"* | create *secrets.h* with your [credentials](#credentials) |
 | never connects to the Wi-fi | name and password; the ESP8266 only supports 2.4 GHz networks |
 | `MQTT connection failed (state 5)` or `(state 4)` | broker username and password |
 | `MQTT connection failed (state -2)` | broker address and port; firewall |
@@ -860,6 +876,7 @@ received and the states published.
 
 ## Upgrading from RC01
 
+- **Move your credentials to *secrets.h***: the sketch no longer has a place for them. See [credentials](#credentials).
 - **Check the relay module power**: previous versions of this document had VCC and GND swapped in the written
   instructions (the diagram was right).
 - **Replace *mqtt.yaml***: the switches now use `retain: false` and the indentation was fixed. The `unique_id` values
@@ -889,5 +906,14 @@ ctest --test-dir build --output-on-failure
 Use `ctest` instead of running the executables: it starts each test on a freshly "powered" board.
 
 <hr>
+
+## Author
+
+- **[Jorge Albuquerque](mailto:quantamentalguy@gmail.com)**, Ph.D. [[LinkedIn](https://www.linkedin.com/in/jorgealbuquerque)] [[X](https://x.com/quantamentalguy)]
+- GitHub: [fortalbrz/apexmusicmachine](https://github.com/fortalbrz/apexmusicmachine)
+
+## LICENSE
+
+[`MIT`](LICENSE)
 
 *[Jorge Albuquerque](https://linkedin.com/in/jorgealbuquerque) (2024)*

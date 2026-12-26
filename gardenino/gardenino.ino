@@ -37,8 +37,10 @@
 //
 // Configuration
 //
-// Edit the values below, or define them in an optional "secrets.h" next to this file (ignored by git) to keep
-// your credentials out of the repository. Values from "secrets.h" take precedence.
+// Wi-fi and MQTT credentials: never write them in this file. Copy "secrets.example.h" to "secrets.h" (ignored by git)
+// and fill it in.
+//
+// Other options: edit the values below, or define them in "secrets.h" too, which takes precedence.
 //
 //------------------------------------------------------------------------------------------------------------------
 #if !defined(GARDENINO_IGNORE_SECRETS) && __has_include("secrets.h")
@@ -67,15 +69,20 @@
   #define USE_BUILTIN_BLINKING_LED false    // true to disable relay #8 and blink the NodeMCU led (D4) instead
 #endif
 
-// Wi-fi setup
-#ifndef WIFI_SSID
-  #define WIFI_SSID "wifi ssid"
-#endif
-#ifndef WIFI_PASSWORD
-  #define WIFI_PASSWORD "wifi password"
+// Wi-fi setup: the credentials come from "secrets.h"
+#if !defined(WIFI_SSID) || !defined(WIFI_PASSWORD)
+  #if (WIRING_TEST_MODE == true)
+    // the wiring test does not use the network
+    #undef WIFI_SSID
+    #undef WIFI_PASSWORD
+    #define WIFI_SSID ""
+    #define WIFI_PASSWORD ""
+  #else
+    #error "Wi-fi credentials not found: copy secrets.example.h to secrets.h and fill it in (see README)"
+  #endif
 #endif
 
-// MQTT setup
+// MQTT setup: the credentials come from "secrets.h" (nullptr: the broker accepts anonymous clients)
 #ifndef MQTT_BROKER_ADDRESS
   #define MQTT_BROKER_ADDRESS "192.168.68.10"
 #endif
@@ -83,10 +90,10 @@
   #define MQTT_BROKER_PORT 1883
 #endif
 #ifndef MQTT_USERNAME
-  #define MQTT_USERNAME "mqtt-user"         // nullptr if the broker accepts anonymous clients
+  #define MQTT_USERNAME nullptr
 #endif
 #ifndef MQTT_PASSWORD
-  #define MQTT_PASSWORD "mqtt-password"     // nullptr if the broker accepts anonymous clients
+  #define MQTT_PASSWORD nullptr
 #endif
 
 // MQTT identity: must be unique for each gardenino on the same broker

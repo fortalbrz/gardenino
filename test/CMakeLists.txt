@@ -22,7 +22,7 @@ foreach(suite test_firmware test_wiring_mode test_reduced_hardware)
   add_executable(${suite} ${suite}.cpp)
   set_property(SOURCE ${suite}.cpp APPEND PROPERTY OBJECT_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/../gardenino/gardenino.ino)
-  # the tests expect the default settings: ignore the developer's secrets.h
+  # the tests expect the default settings: ignore the developer's secrets.h (harness.h has dummy credentials)
   target_compile_definitions(${suite} PRIVATE GARDENINO_IGNORE_SECRETS)
   target_include_directories(${suite} PRIVATE fakes)
   target_compile_options(${suite} PRIVATE -Wall -Wextra)
@@ -32,3 +32,17 @@ foreach(suite test_firmware test_wiring_mode test_reduced_hardware)
   endif()
   gtest_discover_tests(${suite})
 endforeach()
+
+# The sketch has no credentials: check how it builds with and without them (compilation only)
+set(compile_sketch ${CMAKE_CXX_COMPILER} -std=c++17 -fsyntax-only -DGARDENINO_IGNORE_SECRETS
+  -I${CMAKE_CURRENT_SOURCE_DIR}/fakes)
+set(sketch -x c++ ${CMAKE_CURRENT_SOURCE_DIR}/../gardenino/gardenino.ino)
+
+add_test(NAME Credentials.MissingOnesStopTheBuildWithInstructions COMMAND ${compile_sketch} ${sketch})
+set_tests_properties(Credentials.MissingOnesStopTheBuildWithInstructions PROPERTIES
+  PASS_REGULAR_EXPRESSION "error: .*copy secrets.example.h to secrets.h")
+
+add_test(NAME Credentials.TheTemplateHasAllThatIsNeeded COMMAND ${compile_sketch}
+  -include ${CMAKE_CURRENT_SOURCE_DIR}/../gardenino/secrets.example.h ${sketch})
+
+add_test(NAME Credentials.TheWiringTestDoesNotNeedThem COMMAND ${compile_sketch} -DWIRING_TEST_MODE=true ${sketch})
