@@ -206,6 +206,9 @@ values must be changed.
 | `USE_MOISTURE_SENSOR` | `true` | set to `false` if there is no moisture sensor (the state then reports `moisture` 0, `cond` 750, `soil` "ok") |
 | `USE_BUILTIN_BLINKING_LED` | `false` | blinks the NodeMCU led and disables relay #8 |
 
+The `watchdog` and `sensor` fields of the [state](#state) only follow the MQTT commands: they still say `on` when the
+feature is disabled by these macros.
+
 **Fine tuning**
 
 | macro | default | description |
@@ -595,8 +598,10 @@ received and the states published.
 - **Check the relay module power**: previous versions of this document had VCC and GND swapped in the written
   instructions (the diagram was right).
 - **Replace *mqtt.yaml***: the switches now use `retain: false` and the indentation was fixed. The `unique_id` values
-  are the same, so the entities keep their history and settings.
-- **Lights are not restored by retained commands anymore**: after a restart all relays are off until a new command.
+  are the same, so the entities keep their history and settings. The switch "Enables moisuture Sensor to Lock Watering"
+  had its name corrected to "moisture"; its entity id does not change on existing installations.
+- **Retained commands are discarded**: after a restart all relays are off until a new command. If your broker has access
+  rules, the device now needs to write to `gardenino/cmd`.
 - **`watchdog off` and `sensor off` are now really saved**: before, they were lost on every restart.
 
 Topics, commands and the state format did not change.
@@ -608,10 +613,10 @@ state to lock. What must be avoided is **blocking `loop()`**, because the wateri
 instead of waiting.
 
 The [tests](test) compile the real sketch for the PC, against a simulated board, Wi-fi and broker with a virtual clock.
-They need CMake and a C++17 compiler (GoogleTest is downloaded if it is not installed):
+They need CMake, Ninja and GCC or Clang (GoogleTest is downloaded if it is not installed), and ignore your *secrets.h*:
 
 ```sh
-cmake -S test -B build
+cmake -S test -B build -G Ninja -DCMAKE_CXX_COMPILER=g++
 cmake --build build
 ctest --test-dir build --output-on-failure
 ```

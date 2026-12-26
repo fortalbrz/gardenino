@@ -9,7 +9,8 @@ find_package(GTest CONFIG QUIET)
 if(NOT GTest_FOUND)
   include(FetchContent)
   FetchContent_Declare(googletest
-    URL https://github.com/google/googletest/releases/download/v1.17.0/googletest-1.17.0.tar.gz)
+    URL https://github.com/google/googletest/releases/download/v1.17.0/googletest-1.17.0.tar.gz
+    URL_HASH SHA256=65fab701d9829d38cb77c14acdc431d2108bfdbf8979e40eb8ae567edf10b27c)
   FetchContent_MakeAvailable(googletest)
 endif()
 
@@ -21,6 +22,8 @@ foreach(suite test_firmware test_wiring_mode test_reduced_hardware)
   add_executable(${suite} ${suite}.cpp)
   set_property(SOURCE ${suite}.cpp APPEND PROPERTY OBJECT_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/../gardenino/gardenino.ino)
+  # the tests expect the default settings: ignore the developer's secrets.h
+  target_compile_definitions(${suite} PRIVATE GARDENINO_IGNORE_SECRETS)
   target_include_directories(${suite} PRIVATE fakes)
   target_compile_options(${suite} PRIVATE -Wall -Wextra)
   target_link_libraries(${suite} PRIVATE GTest::gtest_main)

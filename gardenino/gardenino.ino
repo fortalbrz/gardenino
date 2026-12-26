@@ -41,7 +41,7 @@
 // your credentials out of the repository. Values from "secrets.h" take precedence.
 //
 //------------------------------------------------------------------------------------------------------------------
-#if __has_include("secrets.h")
+#if !defined(GARDENINO_IGNORE_SECRETS) && __has_include("secrets.h")
   #include "secrets.h"
 #endif
 
