@@ -38,6 +38,10 @@ using [Home Assistant](https://home-assistant.io) with *MQTT* protocol (e.g., *m
 - [Flashing the code](#flashing-the-code)
 - [Testing the wiring](#testing-the-wiring)
 - [Home Assistant](#home-assistant)
+  - [How the entities work](#how-the-entities-work)
+  - [mqtt.yaml options](#mqttyaml-options)
+  - [Full mqtt.yaml](#full-mqttyaml)
+  - [Adding the free relays](#adding-the-free-relays)
 - [MQTT reference](#mqtt-reference)
 - [Usage examples](#usage-examples)
 - [Troubleshooting](#troubleshooting)
@@ -337,20 +341,281 @@ Set the flag back to `false` and flash again to use the device.
 
 4. Check the configuration and restart Home Assistant
 
-The file creates these entities (the ids are the ones Home Assistant generates from the names on a new installation):
+The file creates 2 sensors and 6 switches. The ids are the ones Home Assistant generates from the names on a new
+installation:
 
-| entity | id | description |
+| entity | id | state field | commands sent | description |
+|---|---|---|---|---|
+| Garden Soil moisture | `sensor.garden_soil_moisture` | `moisture` | | soil moisture (%) |
+| Garden Soil Condition | `sensor.garden_soil_condition` | `soil` | | "dry", "ok" or "wet" |
+| Garden Watering | `switch.garden_watering` | `relay_1` | `relay 1 on` / `relay 1 off` | watering valve |
+| Garden Decorative Lights | `switch.garden_decorative_lights` | `relay_2` | `relay 2 on` / `relay 2 off` | decorative lights |
+| Garden Light Flood 1 | `switch.garden_light_flood_1` | `relay_3` | `relay 3 on` / `relay 3 off` | light flood (garden) |
+| Garden Light Flood 2 | `switch.garden_light_flood_2` | `relay_4` | `relay 4 on` / `relay 4 off` | light flood (neighbor) |
+| Enables moisture Sensor to Lock Watering | `switch.enables_moisture_sensor_to_lock_watering` | `sensor` | `sensor on` / `sensor off` | [blocks watering](#soil-moisture-sensor) when the soil is wet |
+| Enables Watering Watchdog | `switch.enables_watering_watchdog` | `watchdog` | `watchdog on` / `watchdog off` | [watering time limit](#watering-watchdog) |
+
+> :warning: Keep `retain: false` on the switches. A retained command stays at the broker and is sent again to the
+> device, as if it were new.
+
+### How the entities work
+
+All the entities read the same json message from `gardenino/state`, and each one picks its own field with a
+`value_template`. The switches also send text commands to `gardenino/cmd`:
+
+1. you turn on *Garden Watering*, and Home Assistant sends `relay 1 on`
+2. the device opens the valve, unless the soil is wet, and publishes its state
+3. the switch shows the value of `relay_1` in that state
+
+The switch therefore shows what the device **really did**: if the watering was blocked, it goes back to *off*, and it
+also turns off when the watchdog closes the valve.
+
+### mqtt.yaml options
+
+**All entities**
+
+| option | value | description |
 |---|---|---|
-| Garden Soil moisture | `sensor.garden_soil_moisture` | soil moisture (%); the whole device state is available as attributes |
-| Garden Soil Condition | `sensor.garden_soil_condition` | "dry", "ok" or "wet" |
-| Garden Watering | `switch.garden_watering` | relay #1 |
-| Garden Decorative Lights | `switch.garden_decorative_lights` | relay #2 |
-| Garden Light Flood 1 | `switch.garden_light_flood_1` | relay #3 |
-| Garden Light Flood 2 | `switch.garden_light_flood_2` | relay #4 |
-| Enables moisture Sensor to Lock Watering | `switch.enables_moisture_sensor_to_lock_watering` | blocks watering when the soil is wet |
-| Enables Watering Watchdog | `switch.enables_watering_watchdog` | watering time limit |
+| `name` | | name shown in Home Assistant; can be changed |
+| `unique_id` | | internal identifier: must be unique, and should not be changed (Home Assistant would create a new entity) |
+| `state_topic` | `gardenino/state` | topic with the device state; must match `MQTT_STATUS_TOPIC` |
+| `value_template` | `{{ value_json.<field> }}` | extracts one field of the [state](#state) |
+| `availability` | `gardenino/available` | the entity is available after `online` and *unavailable* after `offline`; must match `MQTT_AVAILABILITY_TOPIC` |
+| `availability_mode` | `latest` | the last availability message received is the one that counts |
+| `qos` | `0` | messages are sent once, without confirmation |
+| `icon` | `mdi:...` | any icon of [Material Design Icons](https://pictogrammers.com/library/mdi/) |
+| `device_class` | `moisture`, `enum` or `outlet` | type of the entity, used to choose how it is shown |
 
-> :warning: Keep `retain: false` on the switches. A retained command stays at the broker as if it had just been sent.
+**Sensors only**
+
+| option | value | description |
+|---|---|---|
+| `unit_of_measurement` | `%` | unit of the soil moisture |
+| `suggested_display_precision` | `0` | shows the soil moisture without decimals |
+| `options` | `["dry", "ok", "wet"]` | all the possible values of the soil condition |
+| `expire_after` | `0` | the value never expires: a device failure is detected by `availability` |
+| `json_attributes_topic`, `json_attributes_template` | `gardenino/state` | add the whole device state to the attributes of *Garden Soil moisture* |
+
+The attributes give access to the fields without an entity of their own. For example, this template returns the raw
+sensor reading:
+
+```yaml
+"{{ state_attr('sensor.garden_soil_moisture', 'cond') }}"
+```
+
+**Switches only**
+
+| option | value | description |
+|---|---|---|
+| `command_topic` | `gardenino/cmd` | topic that receives the commands; must match `MQTT_COMMAND_TOPIC` |
+| `payload_on`, `payload_off` | e.g. `relay 1 on` | [commands](#commands) sent when the switch is turned on and off |
+| `state_on`, `state_off` | `on`, `off` | values of the state field that mean on and off |
+| `optimistic` | `false` | waits for the device to confirm, instead of assuming that the command worked |
+| `retain` | `false` | the broker does not keep the commands (see the warning above) |
+| `enabled_by_default` | `true` | the entity is ready to use as soon as it is created |
+
+### Full mqtt.yaml
+
+This is the content of [mqtt.yaml](mqtt.yaml):
+
+```yaml
+#
+# Home Assistant entities for gardenino: add "mqtt: !include mqtt.yaml" to configuration.yaml
+#
+# Keep "retain: false" on the switches: a retained command is executed again whenever the device
+# reconnects to the broker, which could restart the watering.
+#
+- sensor:
+    #
+    # Soil moisture (front garden)
+    #
+    name: "Garden Soil moisture"
+    unique_id: front_garden_soil_moisture
+    device_class: "moisture"
+    unit_of_measurement: "%"
+    suggested_display_precision: 0
+    state_topic: "gardenino/state"
+    value_template: "{{ value_json.moisture }}"
+    json_attributes_topic: "gardenino/state"
+    json_attributes_template: "{{ value_json | tojson }}"
+    icon: mdi:water
+    availability_mode: latest
+    expire_after: 0
+    qos: 0
+    availability:
+      - topic: "gardenino/available"
+        payload_available: "online"
+        payload_not_available: "offline"
+
+- sensor:
+    #
+    # Soil condition (front garden)
+    #
+    name: "Garden Soil Condition"
+    unique_id: front_garden_soil_condition
+    device_class: "enum"
+    options: ["dry", "ok", "wet"]
+    state_topic: "gardenino/state"
+    value_template: "{{ value_json.soil }}"
+    icon: mdi:water
+    availability_mode: latest
+    expire_after: 0
+    qos: 0
+    availability:
+      - topic: "gardenino/available"
+        payload_available: "online"
+        payload_not_available: "offline"
+
+- switch:
+    #
+    # Front garden watering: on/off
+    #
+    name: "Garden Watering"
+    unique_id: front_garden_watering
+    state_topic: "gardenino/state"
+    value_template: "{{ value_json.relay_1 }}"
+    state_on: "on"
+    state_off: "off"
+    command_topic: "gardenino/cmd"
+    payload_on: "relay 1 on"
+    payload_off: "relay 1 off"
+    availability:
+      - topic: "gardenino/available"
+        payload_available: "online"
+        payload_not_available: "offline"
+    availability_mode: latest
+    enabled_by_default: true
+    optimistic: false
+    qos: 0
+    retain: false
+    icon: mdi:sprinkler
+    device_class: "outlet"
+
+- switch:
+    #
+    # Front garden lights: on/off
+    #
+    name: "Garden Decorative Lights"
+    unique_id: front_garden_small_lights
+    state_topic: "gardenino/state"
+    value_template: "{{ value_json.relay_2 }}"
+    state_on: "on"
+    state_off: "off"
+    command_topic: "gardenino/cmd"
+    payload_on: "relay 2 on"
+    payload_off: "relay 2 off"
+    availability:
+      - topic: "gardenino/available"
+        payload_available: "online"
+        payload_not_available: "offline"
+    availability_mode: latest
+    enabled_by_default: true
+    optimistic: false
+    qos: 0
+    retain: false
+    icon: mdi:post-lamp
+    device_class: "outlet"
+
+- switch:
+    #
+    # Front garden light flood: on/off
+    #
+    name: "Garden Light Flood 1"
+    unique_id: front_garden_light_flood
+    state_topic: "gardenino/state"
+    value_template: "{{ value_json.relay_3 }}"
+    state_on: "on"
+    state_off: "off"
+    command_topic: "gardenino/cmd"
+    payload_on: "relay 3 on"
+    payload_off: "relay 3 off"
+    availability:
+      - topic: "gardenino/available"
+        payload_available: "online"
+        payload_not_available: "offline"
+    availability_mode: latest
+    enabled_by_default: true
+    optimistic: false
+    qos: 0
+    retain: false
+    icon: mdi:light-flood-down
+    device_class: "outlet"
+
+- switch:
+    #
+    # Front garden light flood (neighbor): on/off
+    #
+    name: "Garden Light Flood 2"
+    unique_id: front_garden_light_flood_neighbor
+    state_topic: "gardenino/state"
+    value_template: "{{ value_json.relay_4 }}"
+    state_on: "on"
+    state_off: "off"
+    command_topic: "gardenino/cmd"
+    payload_on: "relay 4 on"
+    payload_off: "relay 4 off"
+    availability:
+      - topic: "gardenino/available"
+        payload_available: "online"
+        payload_not_available: "offline"
+    availability_mode: latest
+    enabled_by_default: true
+    optimistic: false
+    qos: 0
+    retain: false
+    icon: mdi:light-flood-down
+    device_class: "outlet"
+
+- switch:
+    #
+    # Enables the moisture sensor to lock watering on front garden (wet soil)
+    #
+    name: "Enables moisture Sensor to Lock Watering"
+    unique_id: front_garden_enables_moisture_sensor
+    state_topic: "gardenino/state"
+    value_template: "{{ value_json.sensor }}"
+    state_on: "on"
+    state_off: "off"
+    command_topic: "gardenino/cmd"
+    payload_on: "sensor on"
+    payload_off: "sensor off"
+    availability:
+      - topic: "gardenino/available"
+        payload_available: "online"
+        payload_not_available: "offline"
+    availability_mode: latest
+    enabled_by_default: true
+    optimistic: false
+    qos: 0
+    retain: false
+    icon: mdi:sprinkler
+    device_class: "outlet"
+
+- switch:
+    #
+    # Enables watering watchdog on front garden (5 min)
+    #
+    name: "Enables Watering Watchdog"
+    unique_id: front_garden_enables_watering_watchdog
+    state_topic: "gardenino/state"
+    value_template: "{{ value_json.watchdog }}"
+    state_on: "on"
+    state_off: "off"
+    command_topic: "gardenino/cmd"
+    payload_on: "watchdog on"
+    payload_off: "watchdog off"
+    availability:
+      - topic: "gardenino/available"
+        payload_available: "online"
+        payload_not_available: "offline"
+    availability_mode: latest
+    enabled_by_default: true
+    optimistic: false
+    qos: 0
+    retain: false
+    icon: mdi:sprinkler
+    device_class: "outlet"
+```
 
 ### Adding the free relays
 
