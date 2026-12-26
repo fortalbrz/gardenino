@@ -1,4 +1,4 @@
-# local credentials (see README, "Keeping credentials out of git")
+# local credentials (see README, "Credentials")
 gardenino/secrets.h
 
 # build outputs
